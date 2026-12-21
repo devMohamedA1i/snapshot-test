@@ -35,7 +35,17 @@ class SnapshotStore:
 
     def _path(self, name):
         safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in str(name))
-        return self.dir / f"{safe}.snap"
+        safe = safe.lstrip(".")
+        if not safe or ".." in safe:
+            raise ValueError(f"invalid snapshot name: {name}")
+        base = self.dir.resolve()
+        candidate = self.dir / f"{safe}.snap"
+        if candidate.is_symlink():
+            raise ValueError(f"refusing to use symlink snapshot: {name}")
+        resolved = candidate.resolve()
+        if resolved.parent != base:
+            raise ValueError(f"snapshot path escapes store directory: {name}")
+        return candidate
 
     def assert_snapshot(self, name, value, update=False):
         text = serialize(value)
@@ -54,4 +64,4 @@ class SnapshotStore:
         return path.read_text(encoding="utf-8") if path.exists() else None
 
     def list_snapshots(self):
-        return sorted(p.stem for p in self.dir.glob("*.snap"))
+        return sorted(p.stem for p in self.dir.glob("*.snap") if not p.is_symlink())
